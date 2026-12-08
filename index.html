@@ -118,10 +118,18 @@
         .cover{
           animation:gateScroll linear both;
           animation-timeline:scroll(root block);
-          animation-range:0 900px;
+          animation-range:0 120vh;
         }
         .gate-check:checked + .cover{ animation:none; }
       }
+      /* Scroll Stack fix: while the cover opens, the page behind it stays put.
+         The runway gives the scroll somewhere to go; the pin holds the hero
+         still until the cover finishes, then normal scrolling starts at the top. */
+      .gate-runway{ display:none; }
+      html.gate-js .gate-runway{ display:block; height:220vh; }
+      html.gate-js .page-pin{ position:fixed; inset:0; overflow:hidden; }
+      html.gate-js.gate-done .gate-runway{ display:none; }
+      html.gate-js.gate-done .page-pin{ position:static; overflow:visible; }
 
       /* ---------- Sticky nav ---------- */
       .nav{
@@ -361,6 +369,7 @@
         .photo-link img{ transition:none; }
       }
     </style>
+    <script>document.documentElement.classList.add("gate-js");</script>
   </head>
   <body id="top">
 
@@ -373,6 +382,8 @@
       <span class="cover-hint"><span>Scroll to open</span><span class="up">&#8593;</span></span>
     </label>
 
+    <div class="gate-runway" aria-hidden="true"></div>
+    <div class="page-pin">
     <header class="nav">
       <div class="nav-in">
         <a class="brand" href="#top">
@@ -658,6 +669,7 @@
       <p>1 Cleghorns 2 Drive, Youngsville, NC 27596 &middot; <a href="tel:+19196128173">(919) 612-8173</a></p>
       <p>Monday to Friday, 11 AM to 8 PM &middot; Saturday and Sunday closed</p>
     </footer>
+    </div>
 
     <nav class="callbar" aria-label="Quick actions">
       <a class="call" href="tel:+19196128173">Call (919) 612-8173</a>
@@ -711,30 +723,45 @@
         var gate = document.getElementById("gate");
         if (!cover || !gate) return;
         var scrollDriven = window.CSS && CSS.supports && CSS.supports("animation-timeline: scroll()");
-        function forceOpen() {
-          if (gate.checked) return;
+        var released = false;
+        function jumpTo(y) {
+          try { window.scrollTo({ top: y, behavior: "instant" }); }
+          catch (e) { window.scrollTo(0, y); }
+        }
+        function releaseGate() {
+          if (released) return;
+          released = true;
+          gate.checked = true;
+          document.documentElement.classList.add("gate-done");
           cover.style.animation = "none";
-          cover.style.transition = "transform .9s cubic-bezier(.75,0,.2,1), visibility 0s .9s";
           cover.style.transform = "translateY(-104%)";
           cover.style.visibility = "hidden";
+          jumpTo(0);
         }
-        if (!scrollDriven) {
-          var ticking = false;
-          function onScroll() {
-            if (gate.checked) return;
-            var range = window.innerHeight * 1.2;
-            var p = Math.min(window.scrollY / range, 1);
+        function onScroll() {
+          if (released) return;
+          if (gate.checked) { releaseGate(); return; }
+          var range = window.innerHeight * 1.2;
+          var p = Math.min(window.scrollY / range, 1);
+          if (!scrollDriven) {
             cover.style.animation = "none";
             cover.style.transform = "translateY(" + (-104 * p) + "%)";
-            if (p >= 1) cover.style.visibility = "hidden"; else cover.style.visibility = "visible";
-            ticking = false;
+            cover.style.visibility = p >= 1 ? "hidden" : "visible";
           }
-          window.addEventListener("scroll", function () {
-            if (!ticking) { ticking = true; window.requestAnimationFrame(onScroll); }
-          }, { passive: true });
+          if (p >= 0.98) releaseGate();
+        }
+        var ticking = false;
+        window.addEventListener("scroll", function () {
+          if (!ticking) { ticking = true; window.requestAnimationFrame(function () { onScroll(); ticking = false; }); }
+        }, { passive: true });
+        gate.addEventListener("change", function () { if (gate.checked) releaseGate(); });
+        if (window.location.hash && window.location.hash.length > 1) {
+          var target = document.querySelector(window.location.hash);
+          releaseGate();
+          if (target) target.scrollIntoView();
         }
         window.setTimeout(function () {
-          if (!gate.checked && window.scrollY < 40) forceOpen();
+          if (!released && window.scrollY < 40) releaseGate();
         }, 7000);
       })();
     </script>
